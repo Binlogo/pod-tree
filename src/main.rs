@@ -13,8 +13,16 @@ use serde_yaml::Value;
 #[command(about = "Display a dependency tree from a CocoaPods Podfile.lock", long_about = None)]
 struct Cli {
     /// Path to the Podfile.lock
-    #[arg(value_name = "PODFILE_LOCK", default_value = "Podfile.lock")]
+    #[arg(long = "lockfile", value_name = "LOCKFILE", default_value = "Podfile.lock")]
     lockfile: PathBuf,
+
+    /// Show reverse dependencies for the given package
+    #[arg(short = 'i', long = "invert")]
+    invert: bool,
+
+    /// Package to focus on (required with --invert)
+    #[arg(value_name = "PACKAGE")]
+    package: Option<String>,
 }
 
 fn main() {
@@ -33,13 +41,47 @@ fn run() -> Result<(), Box<dyn Error>> {
     let yaml: Value = serde_yaml::from_str(&contents)
         .map_err(|e| format!("failed to parse {} as YAML: {e}", cli.lockfile.display()))?;
 
-    let (graph, roots) = build_graph(&yaml);
+    let (graph, base_to_labels, roots) = build_graph(&yaml);
 
     let file_name = cli
         .lockfile
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("Podfile.lock");
+
+    if cli.invert {
+        let package = cli
+            .package
+            .as_ref()
+            .ok_or_else(|| "a PACKAGE must be specified when using --invert".to_string())?;
+
+        let base = base_name_from_spec(package);
+        let target_label = if let Some(labels) = base_to_labels.get(&base) {
+            labels.first().cloned().unwrap_or(base.clone())
+        } else {
+            base.clone()
+        };
+
+        // Build reverse dependency graph (child -> parents)
+        let mut reverse: HashMap<String, Vec<String>> = HashMap::new();
+        for (parent, children) in &graph {
+            reverse.entry(parent.clone()).or_default();
+            for child in children {
+                reverse.entry(child.clone()).or_default().push(parent.clone());
+            }
+        }
+
+        if !reverse.contains_key(&target_label) {
+            return Err(
+                format!("package '{}' not found in {}", package, file_name).into(),
+            );
+        }
+
+        println!("{}", file_name);
+        let mut seen = HashSet::new();
+        print_subtree(&target_label, &reverse, &mut seen, "", true);
+        return Ok(());
+    }
 
     if roots.is_empty() {
         println!("{} (no dependencies found)", file_name);
@@ -59,7 +101,13 @@ fn run() -> Result<(), Box<dyn Error>> {
 }
 
 /// Build an adjacency list for the dependency graph and determine the root pods.
-fn build_graph(yaml: &Value) -> (HashMap<String, Vec<String>>, Vec<String>) {
+fn build_graph(
+    yaml: &Value,
+) -> (
+    HashMap<String, Vec<String>>,
+    HashMap<String, Vec<String>>,
+    Vec<String>,
+) {
     let mut raw_adj: HashMap<String, Vec<String>> = HashMap::new();
     let mut base_to_labels: HashMap<String, Vec<String>> = HashMap::new();
 
@@ -194,7 +242,7 @@ fn build_graph(yaml: &Value) -> (HashMap<String, Vec<String>>, Vec<String>) {
         roots.sort();
     }
 
-    (graph, roots)
+    (graph, base_to_labels, roots)
 }
 
 fn get_section<'a>(root: &'a Value, name: &str) -> Option<&'a Value> {
