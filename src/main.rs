@@ -20,6 +20,10 @@ struct Cli {
     #[arg(short = 'i', long = "invert")]
     invert: bool,
 
+    /// Maximum display depth of the dependency tree (1 = direct dependencies)
+    #[arg(long = "depth", value_name = "DEPTH")]
+    depth: Option<usize>,
+
     /// Package to focus on (required with --invert)
     #[arg(value_name = "PACKAGE")]
     package: Option<String>,
@@ -48,6 +52,8 @@ fn run() -> Result<(), Box<dyn Error>> {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("Podfile.lock");
+
+    let max_depth = cli.depth;
 
     if cli.invert {
         let package = cli
@@ -79,7 +85,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 
         println!("{}", file_name);
         let mut seen = HashSet::new();
-        print_subtree(&target_label, &reverse, &mut seen, "", true);
+        print_subtree(&target_label, &reverse, &mut seen, "", true, 1, max_depth);
         return Ok(());
     }
 
@@ -94,7 +100,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let last_root = roots.len().saturating_sub(1);
     for (idx, root) in roots.iter().enumerate() {
         let is_last = idx == last_root;
-        print_subtree(root, &graph, &mut seen, "", is_last);
+        print_subtree(root, &graph, &mut seen, "", is_last, 1, max_depth);
     }
 
     Ok(())
@@ -267,6 +273,8 @@ fn print_subtree(
     seen: &mut HashSet<String>,
     prefix: &str,
     is_last: bool,
+    current_depth: usize,
+    max_depth: Option<usize>,
 ) {
     let connector = if is_last { "└── " } else { "├── " };
 
@@ -280,6 +288,13 @@ fn print_subtree(
     // Avoid infinite recursion on cycles / shared dependencies
     if !seen.insert(node.to_string()) {
         return;
+    }
+
+    // Enforce depth limit: do not traverse children if we've reached max_depth
+    if let Some(max) = max_depth {
+        if current_depth >= max {
+            return;
+        }
     }
 
     let children = match graph.get(node) {
@@ -303,6 +318,6 @@ fn print_subtree(
             combined_prefix.push_str(prefix);
         }
         combined_prefix.push_str(new_prefix);
-        print_subtree(child, graph, seen, &combined_prefix, child_last);
+        print_subtree(child, graph, seen, &combined_prefix, child_last, current_depth + 1, max_depth);
     }
 }
