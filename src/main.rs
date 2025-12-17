@@ -89,6 +89,24 @@ fn run() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
+    if let Some(package) = cli.package.as_ref() {
+        let base = base_name_from_spec(package);
+        let target_label = if let Some(labels) = base_to_labels.get(&base) {
+            labels.first().cloned().unwrap_or(base.clone())
+        } else {
+            base.clone()
+        };
+
+        if !graph.contains_key(&target_label) {
+            return Err(format!("package '{}' not found in {}", package, file_name).into());
+        }
+
+        println!("{}", file_name);
+        let mut seen = HashSet::new();
+        print_subtree(&target_label, &graph, &mut seen, "", true, 1, max_depth);
+        return Ok(());
+    }
+
     if roots.is_empty() {
         println!("{} (no dependencies found)", file_name);
         return Ok(());
