@@ -2,6 +2,12 @@
 name = "pod-tree"
 version = "0.1.0"
 edition = "2024"
+description = "Display a dependency tree from a CocoaPods Podfile.lock, similar to cargo tree."
+license = "MIT"
+repository = "https://github.com/Binlogo/pod-tree"
+readme = "README.md"
+keywords = ["cocoapods", "ios", "dependencies", "tree"]
+categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
