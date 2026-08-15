@@ -1,3 +1,5 @@
+
+
 # pod-tree
 
 Display a tree visualization of a CocoaPods `Podfile.lock` dependency graph, similar to the `cargo tree` command.
@@ -39,7 +41,7 @@ By default this reads `Podfile.lock` in the current directory and prints the ful
 - `--lockfile <LOCKFILE>` – Path to the `Podfile.lock` file (default: `Podfile.lock`).
 - `--depth <DEPTH>` – Maximum display depth of the dependency tree (1 = direct dependencies).
 - `-i, --invert` – Show reverse dependencies for the given package.
-- `PACKAGE` (positional) – Package to focus on (shows only its tree; with `--invert` shows reverse dependencies).
+- `PACKAGE` (positional) – Package to focus on (shows only its tree; required with `--invert` to show reverse dependencies).
 
 These options are implemented in the CLI parser in `src/main.rs:11-30`.
 
